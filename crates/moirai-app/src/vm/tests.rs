@@ -614,3 +614,61 @@ fn dado_plano_que_mudou_entao_as_dicas_antigas_sao_esquecidas() {
     p.esquecer();
     assert!(p.dicas().is_empty());
 }
+
+fn estimado_json() -> serde_json::Value {
+    serde_json::json!({"v": 1, "warnPct": 100, "askPct": 150, "plans": [
+        {"registry": "proj", "path": "/w/plans/plano.md", "approved": false, "units": [
+            {"unit": "a", "estimate": {"unit": "a", "costP25": 1.0, "costMedian": 2.0, "costP75": 4.0,
+                "sample": 3, "confidence": "nenhuma", "basis": "x"},
+             "real": {"costUsd": 7.5, "wallMin": 3, "state": "working", "phase": "impl"},
+             "pct": 187.5, "level": "ask"},
+            {"unit": "b", "estimate": {"unit": "b", "costP25": null, "costMedian": null, "costP75": null,
+                "sample": 0, "confidence": "alta", "basis": "x"},
+             "real": null, "pct": null, "level": null}
+        ]},
+        {"registry": "_skill", "path": "/s/vazio.md", "approved": true, "units": []}
+    ]})
+}
+
+#[test]
+fn estimado_lista_toda_unidade_do_plano_com_faixa_real_e_selo() {
+    let e = moirai_core::consumo::EstimadoReal::from_value(&estimado_json());
+    let planos = planos_do_estimado(&e);
+    assert_eq!(planos.len(), 1, "plano sem unidade não aparece");
+    let p = &planos[0];
+    assert!(p.alterado);
+    assert_eq!(p.arquivo, "plano.md");
+    assert_eq!(p.linhas.len(), 2);
+    let a = &p.linhas[0];
+    assert!(a.trabalhando);
+    assert_eq!(
+        a.detalhe.as_deref(),
+        Some("trabalhando · impl · confiança nenhuma")
+    );
+    assert_eq!(a.estimado, "US$ 1,00 – US$ 4,00");
+    assert_eq!(a.real, "US$ 7,50");
+    assert_eq!(a.pct.as_deref(), Some("187%"));
+    assert_eq!(a.selo, Some("passou muito do p75"));
+    assert_eq!(tom_do_marcador(a.nivel), Tone::Bad);
+    assert!(a.faixa.is_some());
+    let b = &p.linhas[1];
+    assert!(!b.trabalhando);
+    assert_eq!(b.detalhe, None);
+    assert_eq!(b.faixa, None);
+    assert_eq!((b.estimado.as_str(), b.real.as_str()), ("—", "—"));
+    assert_eq!((b.pct.clone(), b.selo), (None, None));
+}
+
+#[test]
+fn estimado_dentro_do_p75_nao_leva_selo_e_marcador_e_ok() {
+    let mut v = estimado_json();
+    v["plans"][0]["units"][0]["level"] = serde_json::json!("ok");
+    v["plans"][0]["approved"] = serde_json::json!(true);
+    let e = moirai_core::consumo::EstimadoReal::from_value(&v);
+    let p = &planos_do_estimado(&e)[0];
+    assert!(!p.alterado);
+    assert_eq!(p.linhas[0].selo, None);
+    assert_eq!(tom_do_marcador(p.linhas[0].nivel), Tone::Ok);
+    assert_eq!(unidades(1), "1 unidade");
+    assert_eq!(unidades(3), "3 unidades");
+}

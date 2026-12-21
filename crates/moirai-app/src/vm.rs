@@ -1,6 +1,9 @@
 //! View-model do app: formatação, ordenação, filtro e tons, sem janela nem I/O.
 
 use moirai_core::budget::BudgetLevel;
+use moirai_core::consumo::{
+    EstimadoReal, GeometriaDaFaixa, UnidadeEstimada, rotulo_do_nivel as rotulo_do_nivel_estimado,
+};
 use moirai_core::limits::{Atual, Faixa, Janela, LimiteDoPlano};
 use moirai_core::model::{Band, HistoryUnit, Mode, UnitEstimate};
 
@@ -603,6 +606,100 @@ pub fn limiares(plano: &serde_json::Value) -> Option<(f64, f64)> {
         plano.get("warnPct")?.as_f64()?,
         plano.get("askPct")?.as_f64()?,
     ))
+}
+
+/// Uma linha do cartão "Estimado × real" (`usage.tsx:127-196`): toda unidade do plano, com ou sem agente.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinhaEstimado {
+    pub unidade: String,
+    pub trabalhando: bool,
+    /// "trabalhando · fase" e "confiança baixa|nenhuma".
+    pub detalhe: Option<String>,
+    pub faixa: Option<GeometriaDaFaixa>,
+    /// "US$ 1,00 – US$ 4,00", ou "—" sem p75.
+    pub estimado: String,
+    pub real: String,
+    pub pct: Option<String>,
+    pub nivel: Option<BudgetLevel>,
+    /// Selo ao lado do %: só quando passou do limiar.
+    pub selo: Option<&'static str>,
+}
+
+/// Cabeçalho de um plano no cartão e as linhas das unidades.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanoDoEstimado {
+    pub registro: String,
+    pub arquivo: String,
+    pub caminho: String,
+    /// O plano mudou depois da aprovação: selo "plano alterado após a aprovação".
+    pub alterado: bool,
+    pub linhas: Vec<LinhaEstimado>,
+}
+
+pub const SELO_PLANO_ALTERADO: &str = "plano alterado após a aprovação";
+pub const COLUNAS_ESTIMADO: [&str; 4] = [
+    "Unidade",
+    "Faixa e real",
+    "Estimado p25–p75",
+    "Real · % do p75",
+];
+
+pub fn linha_estimado(u: &UnidadeEstimada) -> LinhaEstimado {
+    let estimado = u
+        .estimate
+        .as_ref()
+        .and_then(|e| Some((e.cost_p25, e.cost_p75?)))
+        .map_or_else(
+            || "—".to_owned(),
+            |(p25, p75)| format!("{} – {}", p25.map_or_else(|| "—".to_owned(), usd), usd(p75)),
+        );
+    let selo = match u.level {
+        Some(BudgetLevel::Warn | BudgetLevel::Ask) if u.pct.is_some() => {
+            Some(rotulo_do_nivel_estimado(u.level))
+        }
+        _ => None,
+    };
+    LinhaEstimado {
+        unidade: u.unit.clone(),
+        trabalhando: u.trabalhando(),
+        detalhe: u.detalhe(),
+        faixa: u.faixa(),
+        estimado,
+        real: u
+            .real
+            .as_ref()
+            .map_or_else(|| "—".to_owned(), |r| usd(r.cost_usd)),
+        pct: u.pct_texto(),
+        nivel: u.level,
+        selo,
+    }
+}
+
+/// Planos com unidade, na ordem do painel; o cartão some quando a lista é vazia.
+pub fn planos_do_estimado(e: &EstimadoReal) -> Vec<PlanoDoEstimado> {
+    e.com_unidades()
+        .map(|p| PlanoDoEstimado {
+            registro: p.registry.clone(),
+            arquivo: p.arquivo().to_owned(),
+            caminho: p.path.clone(),
+            alterado: !p.approved,
+            linhas: p.units.iter().map(linha_estimado).collect(),
+        })
+        .collect()
+}
+
+/// Cor do marcador do real na barra: `ok` dentro, `warn` passou do p75, `bad` muito além.
+pub fn tom_do_marcador(nivel: Option<BudgetLevel>) -> Tone {
+    match nivel {
+        Some(BudgetLevel::Ask) => Tone::Bad,
+        Some(BudgetLevel::Warn) => Tone::Warn,
+        _ => Tone::Ok,
+    }
+}
+
+/// `1 unidade`, `4 unidades`.
+pub fn unidades(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "unidade" } else { "unidades" })
 }
 
 /// Quanto falta para a janela renovar (`resets_at` em segundos desde a época, `agora_ms` em ms).

@@ -1,6 +1,7 @@
 //! Regra de negócio do Moirai, sem interface.
 
 pub mod budget;
+pub mod consumo;
 pub mod deep;
 pub mod deep_runner;
 pub mod estimate;

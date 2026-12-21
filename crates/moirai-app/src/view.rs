@@ -21,11 +21,13 @@ use hades_ui::components::{
 use hades_ui::tokens::space;
 use hades_ui::{IconName, palette};
 use moirai_core::budget::{BudgetLevel, MoiraiRoutes};
+use moirai_core::consumo::EstimadoReal;
 use moirai_core::limits::{JANELAS, LimitesDoPlano};
 use moirai_core::model::{HistoryUnit, Mode, Params};
 use notify::{RecursiveMode, Watcher};
 
 pub mod embed;
+mod estimado;
 
 use crate::config::{self, ConfigLocal, FonteDeConfig, Linha, Origem};
 use crate::service::{self, Estimativa};
@@ -64,6 +66,8 @@ pub struct MoiraiView {
     foco: FocusHandle,
     painel: Arc<Mutex<MoiraiRoutes>>,
     teto: Vec<vm::LinhaTeto>,
+    estimado: Vec<vm::PlanoDoEstimado>,
+    estimado_desc: Option<String>,
     limiares: Option<(f64, f64)>,
     selecao_teto: Option<usize>,
     janelas: Option<LimitesDoPlano>,
@@ -107,6 +111,8 @@ impl MoiraiView {
             foco,
             painel: Arc::new(Mutex::new(service::novo_painel(&env, &cwd))),
             teto: Vec::new(),
+            estimado: Vec::new(),
+            estimado_desc: None,
             limiares: None,
             selecao_teto: None,
             janelas: None,
@@ -292,17 +298,25 @@ impl MoiraiView {
         };
         let painel = Arc::clone(&self.painel);
         cx.spawn(async move |this, cx| {
-            let (teto, limiares) = cx
+            let (teto, limiares, estimado, estimado_desc) = cx
                 .background_executor()
                 .spawn(async move {
                     let plano = painel.lock().unwrap_or_else(PoisonError::into_inner).plan();
-                    (vm::linhas_teto(&plano), vm::limiares(&plano))
+                    let tipado = EstimadoReal::from_value(&plano);
+                    (
+                        vm::linhas_teto(&plano),
+                        vm::limiares(&plano),
+                        vm::planos_do_estimado(&tipado),
+                        tipado.descricao(),
+                    )
                 })
                 .await;
             let _ = this.update(cx, |v, cx| {
                 if v.t_teto.concluir(g) {
                     v.teto = teto;
                     v.limiares = limiares;
+                    v.estimado = estimado;
+                    v.estimado_desc = Some(estimado_desc);
                     v.selecao_teto = None;
                     cx.notify();
                 }
@@ -720,16 +734,23 @@ impl MoiraiView {
             ));
         }
         let pagina = Page::new("pagina-teto").header(cabecalho);
-        if self.teto.is_empty() && self.t_teto.carregando() {
+        if self.teto.is_empty() && self.estimado.is_empty() && self.t_teto.carregando() {
             return pagina.child(estado_carregando(
                 "teto",
                 "Lendo os transcripts das unidades em execução.",
             ));
         }
-        if self.teto.is_empty() {
+        if self.teto.is_empty() && self.estimado.is_empty() {
             return pagina.child(EmptyState::new("Nenhuma unidade em execução").fill().hint(
                 "Unidades de um plano aprovado aparecem aqui com o custo real contra o p75 estimado.",
             ));
+        }
+        let pagina = match self.cartao_estimado(cx) {
+            Some(cartao) => pagina.child(cartao),
+            None => pagina,
+        };
+        if self.teto.is_empty() {
+            return pagina;
         }
         let mut tabela = DataTable::new(colunas(&COLUNAS_TETO)).fill("tabela-teto");
         for l in &self.teto {

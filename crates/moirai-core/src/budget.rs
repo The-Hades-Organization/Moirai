@@ -237,7 +237,7 @@ fn unit_name_ok(name: &str) -> bool {
 }
 
 /// `Number` do JS como nó JSON: inteiro sem `.0`, `NaN`/infinito viram `null`.
-fn json_num(n: f64) -> Value {
+pub(crate) fn json_num(n: f64) -> Value {
     if !n.is_finite() {
         return Value::Null;
     }
@@ -247,11 +247,11 @@ fn json_num(n: f64) -> Value {
     Number::from_f64(n).map_or(Value::Null, Value::Number)
 }
 
-fn opt_num(n: Option<f64>) -> Value {
+pub(crate) fn opt_num(n: Option<f64>) -> Value {
     n.map_or(Value::Null, json_num)
 }
 
-fn estimate_json(e: &EstimateRow) -> Value {
+pub(crate) fn estimate_json(e: &EstimateRow) -> Value {
     let mut m = Map::new();
     m.insert("unit".into(), Value::String(e.unit.clone()));
     m.insert("costP25".into(), opt_num(e.cost_p25));

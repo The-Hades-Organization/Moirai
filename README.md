@@ -1,30 +1,34 @@
 # Moirai
 
-Moirai: estimativa e uso por janela dos agentes do Hades.
+**English** · [Português (Brasil)](README.pt-BR.md)
+
+Moirai: estimates and per-window usage for the Hades agents.
 
 ## Crates
 
-- `crates/moirai-core`: regra de negócio, sem interface.
-- `crates/moirai-cli`: binário `moirai` (clap).
-- `crates/moirai-app`: view gpui exportada e binário `moirai-app`.
+- `crates/moirai-core`: business rules, no interface.
+- `crates/moirai-cli`: the `moirai` binary (clap).
+- `crates/moirai-app`: exported gpui view and the `moirai-app` binary.
 
-## Estado
+## Status
 
-- **CLI e app:** portados (estimar, histórico, teto, janelas, configurações); o app também abre embutido no painel do
-  Hades (`FerramentaEmbutida` do Hades-UI v0.3.0). A tela Teto ao vivo traz o cartão "Estimado × real" do painel web:
-  toda unidade de cada plano, com a faixa p25–p75, a mediana, o custo real, "trabalhando · fase", a confiança baixa ou
-  nenhuma e o selo "plano alterado após a aprovação".
-- **Consumo no painel:** o módulo `moirai_core::consumo` entrega, sem gpui, os dados dos cartões "Estimado × real",
-  "Orquestrador: acompanhamento × decisão", "Contexto fixo" e "Sessões reaproveitadas × novas" da página Consumo,
-  com `to_value` nas chaves do JSON do painel web.
-- **Ligar no Hades:** com `HADES_MOIRAI_IMPL=rust` (Configurações, grupo Orquestração), o `hades moirai …` passa a
-  chamar o binário `moirai` do `HADES_MOIRAI_BIN` ou do PATH; sem o binário, o comando falha com código 69, sem voltar
-  ao TypeScript. O padrão `ts` segue usando a versão em TypeScript.
+- **CLI and app:** ported (estimate, history, cap, windows, settings). The app also opens embedded in the Hades panel
+  (`FerramentaEmbutida` from Hades-UI v0.3.0). The Teto ao vivo (live cap) screen has the "Estimado × real" (estimated ×
+  actual) card from the web panel: every unit of each plan, with the p25 to p75 range, the median, the actual cost,
+  "trabalhando · fase" (working · phase), low or no confidence and the "plano alterado após a aprovação" (plan changed
+  after approval) badge.
+- **Usage in the panel:** the `moirai_core::consumo` module provides, without gpui, the data for the cards "Estimado ×
+  real" (estimated × actual), "Orquestrador: acompanhamento × decisão" (orchestrator: follow-up × decision), "Contexto
+  fixo" (fixed context) and "Sessões reaproveitadas × novas" (reused × new sessions) on the Consumo (usage) page, with
+  `to_value` using the keys of the web panel's JSON.
+- **Enable it in Hades:** with `HADES_MOIRAI_IMPL=rust` (Configurações, Orquestração group), `hades moirai …` calls the
+  `moirai` binary from `HADES_MOIRAI_BIN` or from PATH. Without the binary, the command fails with code 69 and does not
+  fall back to TypeScript. The default `ts` keeps using the TypeScript version.
 
-## Relação com o Hades-Skill
+## Relationship with Hades-Skill
 
-Faz parte da reescrita em Rust das ferramentas do [Hades-Skill](https://github.com/The-Hades-Organization/Hades-Skill). O Hades-Skill continua sendo a fonte até o corte, quando passa a chamar o binário.
+This is part of the Rust rewrite of the [Hades-Skill](https://github.com/The-Hades-Organization/Hades-Skill) tools. Hades-Skill remains the source until the cutover, when it starts calling the binary.
 
-## Licença
+## License
 
-MIT. Veja `LICENSE`.
+MIT. See `LICENSE`.
